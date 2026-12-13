@@ -13,19 +13,23 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt ruff==0.17.7
 
-      - name: Check Python syntax
-        run: python -m compileall -q src
+      - name: Lint code and notebook
+        run: ruff check --select E9,F src notebooks
+
+      - name: Run the model (smoke test)
+        run: python src/f1_model.py data/raw/archive
