@@ -8,8 +8,10 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score, accuracy_score, average_precision_score
+from pathlib import Path
 
-DATA = sys.argv[1] if len(sys.argv) > 1 else "/mnt/user-data/uploads"
+DEFAULT_DATA = Path(__file__).resolve().parents[1] / "data" / "raw" / "archive"
+DATA = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_DATA
 rd = lambda f: pd.read_csv(f"{DATA}/{f}.csv", na_values=["\\N"])
 
 # ---------------------------------------------------------------- 1. LOAD
@@ -48,8 +50,13 @@ df["drv_form_pos"]    = past_mean("driverId", "positionOrder", 5)
 df["drv_form_pts"]    = past_mean("driverId", "points", 5)
 df["drv_dnf_rate"]    = past_mean("driverId", "dnf", 10)
 df["drv_podium_rate"] = past_mean("driverId", "podium", 10)
-df["team_form_pts"]   = past_mean("constructorId", "points", 10)
-df["team_dnf_rate"]   = past_mean("constructorId", "dnf", 10)
+team = (df.groupby(["constructorId", "date", "raceId"], as_index=False)[["points", "dnf"]].mean()
+        .sort_values(["constructorId", "date"]))
+for col, new in [("points", "team_form_pts"), ("dnf", "team_dnf_rate")]:
+    team[new] = team.groupby("constructorId")[col].transform(
+        lambda s: s.shift(1).rolling(5, min_periods=1).mean())
+df = df.merge(team[["constructorId", "raceId", "team_form_pts", "team_dnf_rate"]],
+              on=["constructorId", "raceId"], how="left")
 df["drv_circuit_pos"] = (df.groupby(["driverId", "circuitId"])["positionOrder"]
                            .transform(lambda s: s.shift(1).expanding().mean()))
 df["drv_career_races"] = df.groupby("driverId").cumcount()
